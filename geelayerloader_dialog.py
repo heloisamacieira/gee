@@ -22,27 +22,112 @@
  ***************************************************************************/
 """
 
-import os
+from qgis.PyQt.QtWidgets import (
+    QDialog, QVBoxLayout, QGridLayout, QHBoxLayout,
+    QLabel, QLineEdit, QPushButton, QFileDialog, QMessageBox,
+)
+from qgis.utils import iface
 
-from qgis.PyQt import uic
-from qgis.PyQt import QtWidgets
-
-# This loads your .ui file so that PyQt can populate your plugin with the elements from Qt Designer
-FORM_CLASS, _ = uic.loadUiType(
-    os.path.join(
-        os.path.dirname(__file__),
-        'geelayerloader_dialog_base.ui'),
-    from_imports=True,
-    import_from='geelayerloader')
+from .layer_loader import LayerLoader
 
 
-class layerloaderDialog(QtWidgets.QDialog, FORM_CLASS):
+class layerloaderDialog(QDialog):
+    """Coleta os parâmetros do usuário e aciona o LayerLoader."""
+
     def __init__(self, parent=None):
-        """Constructor."""
-        super(layerloaderDialog, self).__init__(parent)
-        # Set up the user interface from Designer through FORM_CLASS.
-        # After self.setupUi() you can access any designer object by doing
-        # self.<objectname>, and you can use autoconnect slots - see
-        # http://qt-project.org/doc/qt-4.8/designer-using-a-ui-file.html
-        # #widgets-and-dialogs-with-auto-connect
-        self.setupUi(self)
+        super().__init__(parent or iface.mainWindow())
+        self.loader = None
+        self.setWindowTitle("Earth Engine Downloader")
+        self.resize(520, 480)
+        self.setupUi()
+        self.raise_()
+        self.activateWindow()
+
+    def setupUi(self):
+        layout = QVBoxLayout(self)
+        grid = QGridLayout()
+
+        self.txt_project = QLineEdit()
+        self.txt_project.setPlaceholderText("ex: meu-projeto-gee")
+        self.txt_colecao = QLineEdit()
+        self.txt_colecao.setPlaceholderText("ex: GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL")
+        self.txt_inicio = QLineEdit()
+        self.txt_inicio.setPlaceholderText("AAAA-MM-DD")
+        self.txt_fim = QLineEdit()
+        self.txt_fim.setPlaceholderText("AAAA-MM-DD")
+        self.txt_xmin = QLineEdit()
+        self.txt_xmin.setPlaceholderText("ex: -121.81")
+        self.txt_ymin = QLineEdit()
+        self.txt_ymin.setPlaceholderText("ex: 39.02")
+        self.txt_xmax = QLineEdit()
+        self.txt_xmax.setPlaceholderText("ex: -121.79")
+        self.txt_ymax = QLineEdit()
+        self.txt_ymax.setPlaceholderText("ex: 39.04")
+        self.txt_arquivo = QLineEdit()
+        self.txt_arquivo.setPlaceholderText("ex: imagem.tif")
+        self.txt_pasta = QLineEdit()
+        btn_pasta = QPushButton("Procurar...")
+        btn_pasta.clicked.connect(self.set_destination_folder)
+
+        campos = [
+            ("Project ID (GEE):", self.txt_project),
+            ("Coleção:", self.txt_colecao),
+            ("Data início:", self.txt_inicio),
+            ("Data fim:", self.txt_fim),
+            ("Lon mín (XMin):", self.txt_xmin),
+            ("Lat mín (YMin):", self.txt_ymin),
+            ("Lon máx (XMax):", self.txt_xmax),
+            ("Lat máx (YMax):", self.txt_ymax),
+            ("Nome do arquivo:", self.txt_arquivo),
+        ]
+        for i, (label, widget) in enumerate(campos):
+            grid.addWidget(QLabel(label), i, 0)
+            grid.addWidget(widget, i, 1)
+        layout.addLayout(grid)
+
+        lay_pasta = QHBoxLayout()
+        lay_pasta.addWidget(self.txt_pasta)
+        lay_pasta.addWidget(btn_pasta)
+        layout.addWidget(QLabel("Pasta de destino:"))
+        layout.addLayout(lay_pasta)
+
+        botoes = QHBoxLayout()
+        btn_ok = QPushButton("Baixar e adicionar ao QGIS")
+        btn_ok.clicked.connect(self.accept)
+        btn_cancel = QPushButton("Fechar")
+        btn_cancel.clicked.connect(self.reject)
+        botoes.addWidget(btn_ok)
+        botoes.addWidget(btn_cancel)
+        layout.addLayout(botoes)
+
+    def set_server_url_format(self):
+        self.loader.downloader.server_url_format = self.txt_colecao.text().strip()
+
+    def set_destination_folder(self):
+        pasta = QFileDialog.getExistingDirectory(self, "Selecione a pasta de destino")
+        if pasta:
+            self.txt_pasta.setText(pasta)
+
+    def accept(self):
+        try:
+            self.loader = LayerLoader(self.txt_colecao.text().strip(), self.txt_pasta.text().strip())
+            self.set_server_url_format()
+
+            d = self.loader.downloader
+            d.bbox = (
+                float(self.txt_xmin.text()), float(self.txt_ymin.text()),
+                float(self.txt_xmax.text()), float(self.txt_ymax.text()),
+            )
+            d.start_date = self.txt_inicio.text().strip()
+            d.end_date = self.txt_fim.text().strip()
+            d.initialize(self.txt_project.text().strip())
+
+            if self.loader.download_raster_layer(self.txt_arquivo.text().strip()):
+                iface.messageBar().pushMessage("Sucesso", "Camada adicionada ao QGIS!", level=3)
+                super().accept()
+            else:
+                QMessageBox.critical(self, "Erro", "Download ok, mas a camada não pôde ser carregada.")
+        except ValueError:
+            QMessageBox.warning(self, "Aviso", "Verifique se as coordenadas e datas estão corretas.")
+        except Exception as e:
+            QMessageBox.critical(self, "Erro", str(e))
