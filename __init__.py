@@ -32,5 +32,6 @@ def classFactory(iface):  # pylint: disable=invalid-name
     :type iface: QgsInterface
     """
     #
-    from .geelayerloader import layerloader
-    return layerloader(iface)
+    #import .geelayerloader
+    from .geelayerloader import layerloaderplugin
+    return layerloaderplugin(iface)

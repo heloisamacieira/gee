@@ -3,6 +3,8 @@ import sys
 import glob
 import subprocess
 import importlib
+import ee 
+import geemap
 
 _LIBS_DIR = os.path.expanduser("~/.qgis_gee_libs")  # guarda o caminho de uma pasta onde vamos instalar o earthengine-api e o geemap
 
@@ -51,7 +53,7 @@ def _garantir_dependencias():
     return importlib.import_module("ee"), importlib.import_module("geemap")
 
 
-ee, geemap = _garantir_dependencias()  # roda tudo isso já ao importar o arquivo
+#ee, geemap = _garantir_dependencias()  # roda tudo isso já ao importar o arquivo
 
 
 class Downloader:

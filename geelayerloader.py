@@ -31,7 +31,7 @@ from .geelayerloader_dialog import layerloaderDialog
 import os.path
 
 
-class layerloader:
+class layerloaderplugin:
     """QGIS Plugin Implementation."""
 
     def __init__(self, iface):
